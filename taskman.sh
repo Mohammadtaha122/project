@@ -1,7 +1,7 @@
 #!/bin/bash
 # =========================================================
 # Task & Project Manager - ENCS3130 Linux Lab
-# Students: NAME1 (ID1), NAME2 (ID2)
+# Students: mohammed taha - 1240040, tamer shehadeh - 1241215
 # =========================================================
 SCRIPT_DIR="$(dirname "$(readlink -f "$0")")"
 DATA_DIR="$SCRIPT_DIR/data"
