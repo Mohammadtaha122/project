@@ -1,0 +1,3 @@
+# Runs taskman.sh in notification mode every day at 08:00
+# (replace the path with the real absolute path on your machine, then paste the output of: crontab -l)
+0 8 * * * /home/student/TaskManager/taskman.sh -n 2>> /home/student/TaskManager/data/cron_errors.log
