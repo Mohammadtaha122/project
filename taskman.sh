@@ -64,9 +64,9 @@ init_data_dir() {
     mkdir -p "$DATA_DIR"
     local f
     for f in "$PROJECTS_FILE" "$TASKS_FILE" "$ACTIVITY_LOG" "$NOTIFY_LOG"; do
-        [[ -f "$f" ]] || touch "$f"
+        [ -f "$f" ] || touch "$f"
     done
-    if [[ ! -f "$COUNTERS_FILE" ]]; then
+    if [ ! -f "$COUNTERS_FILE" ]; then
         printf 'LAST_PROJECT=0\nLAST_TASK=0\n' > "$COUNTERS_FILE"
     fi
 }
@@ -82,8 +82,19 @@ init_data_dir() {
 # ---------------------------------------------------------
 is_valid_date() {
     local d="$1"
-    [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
-    [[ "$(date -d "$d" +%F 2>/dev/null)" == "$d" ]]
+
+    # check the shape YYYY-MM-DD
+    case "$d" in
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+        *) return 1 ;;
+    esac
+
+    # check that the date really exists
+    if [ "$(date -d "$d" +%F 2>/dev/null)" = "$d" ]; then
+        return 0
+    else
+        return 1
+    fi
 }
 
 # ---------------------------------------------------------
@@ -94,9 +105,9 @@ is_valid_date() {
 # ---------------------------------------------------------
 set_today() {
     local opt_date="$1"
-    if [[ -n "$opt_date" ]]; then
+    if [ -n "$opt_date" ]; then
         TODAY="$opt_date"
-    elif [[ -z "$TODAY" ]]; then
+    elif [ -z "$TODAY" ]; then
         TODAY="$(date +%F)"
     fi
     if ! is_valid_date "$TODAY"; then
@@ -112,7 +123,22 @@ set_today() {
 #            days_between 2026-11-24 2026-11-22  -> -2
 # ---------------------------------------------------------
 days_between() {
-    not_implemented "days_between"
+    if [ "$#" -ne 2 ]; then
+        echo "Error: days_between requires exactly 2 arguments." >&2
+        return 1
+    fi
+    local from="$1"
+    local to="$2"
+    if ! is_valid_date "$from" || ! is_valid_date "$to"; then
+        echo "Error: invalid date(s) provided to days_between." >&2
+        return 1
+    fi
+    local from_s=$(date -u -d "$from" +%s)
+    local to_s=$(date -u -d "$to" +%s)
+    local diff_seconds=$((to_s - from_s))
+
+    local diff_days=$((diff_seconds / 86400))
+    echo "$diff_days"
 }
 
 # ---------------------------------------------------------
@@ -124,7 +150,47 @@ days_between() {
 #   Example: add_period 2026-01-31 monthly -> 2026-02-28
 # ---------------------------------------------------------
 add_period() {
-    not_implemented "add_period"
+    if [ "$#" -ne 2 ]; then
+        echo "Error: add_period requires exactly 2 arguments." >&2
+        return 1
+    fi
+    local date="$1"
+    local recurrence="$2"
+
+    if ! is_valid_date "$date"; then
+        echo "Error: invalid date provided to add_period." >&2
+        return 1
+    fi
+
+    case "$recurrence" in
+        daily)
+            date -d "$date +1 day" +%F
+            ;;
+        weekly)
+            date -d "$date +7 days" +%F
+            ;;
+        monthly)
+            # the day of the month (for example 31)
+            local day=$(date -d "$date" +%d)
+            # day 1 of the same month, so adding a month never jumps too far
+            local first_day=$(echo "$date" | cut -d'-' -f1,2)-01
+            # the next month and its year
+            local next_month=$(date -d "$first_day +1 month" +%m)
+            local year=$(date -d "$first_day +1 month" +%Y)
+
+            # same day in the next month
+            local new_date="$year-$next_month-$day"
+            # if this day does not exist (like 02-31), take the last day of the month
+            if ! is_valid_date "$new_date"; then
+                new_date=$(date -d "$year-$next_month-01 +1 month -1 day" +%F)
+            fi
+            echo "$new_date"
+            ;;
+        *)
+            echo "Error: invalid recurrence value '$recurrence'." >&2
+            return 1
+            ;;
+    esac
 }
 
 
@@ -141,7 +207,24 @@ add_period() {
 #            normalize_value "in-progress" Pending In-Progress Completed
 # ---------------------------------------------------------
 normalize_value() {
-    not_implemented "normalize_value"
+    local input="$1"
+    shift
+
+    # make the user input small letters
+    local small_input=$(echo "$input" | tr '[A-Z]' '[a-z]')
+
+    for allowed in "$@"
+    do
+        # make the allowed value small letters too
+        local small_allowed=$(echo "$allowed" | tr '[A-Z]' '[a-z]')
+
+        if [ "$small_input" = "$small_allowed" ]; then
+            echo "$allowed"
+            return 0
+        fi
+    done
+
+    # no allowed value matched
     return 1
 }
 
@@ -151,8 +234,19 @@ normalize_value() {
 #   (Used for task titles and project names.)
 # ---------------------------------------------------------
 is_valid_text() {
-    not_implemented "is_valid_text"
-    return 1
+    local text="$1"
+
+    # the text must not be empty
+    if [ -z "$text" ]; then
+        return 1
+    fi
+
+    # the text must not have the | character
+    case "$text" in
+        *"|"*) return 1 ;;
+    esac
+
+    return 0
 }
 
 # ---------------------------------------------------------
@@ -161,8 +255,14 @@ is_valid_text() {
 #   (Used for category and owner.)
 # ---------------------------------------------------------
 is_valid_word() {
-    not_implemented "is_valid_word"
-    return 1
+    local word="$1"
+
+    # one word, letters only (from start to end)
+    if echo "$word" | grep '^[A-Za-z][A-Za-z]*$' > /dev/null; then
+        return 0
+    else
+        return 1
+    fi
 }
 
 
@@ -221,41 +321,83 @@ confirm() {
 # =========================================================
 
 # ---------------------------------------------------------
+# ---------------------------------------------------------
 # get_task_line TASK_ID
-#   Prints the full line of the task from tasks.txt
-#   (nothing if it does not exist).
+#   prints the whole line of the task (nothing if not found)
 # ---------------------------------------------------------
 get_task_line() {
-    not_implemented "get_task_line"
+    local id="$1"
+
+    # the ID must look like T followed by digits
+    if ! echo "$id" | grep '^T[0-9][0-9]*$' > /dev/null; then
+        return 1
+    fi
+
+    # the line that starts with the ID and then |
+    grep "^$id|" "$TASKS_FILE"
 }
 
 # ---------------------------------------------------------
 # get_task_field TASK_ID FIELD_NUMBER
-#   Prints one field of the task. Use the T_* constants.
-#   Example: get_task_field T004 "$T_STATUS" -> Pending
+#   prints one field of the task, for example the status
 # ---------------------------------------------------------
 get_task_field() {
-    not_implemented "get_task_field"
+    local id="$1"
+    local field="$2"
+
+    get_task_line "$id" | cut -d'|' -f"$field"
 }
 
 # ---------------------------------------------------------
-# task_exists TASK_ID      -> returns 0 if the task exists
-# project_exists PROJECT_ID -> returns 0 if the project exists
-# project_is_active PROJECT_ID -> returns 0 if it is Active
+# task_exists TASK_ID
+#   returns 0 if the task is in tasks.txt
 # ---------------------------------------------------------
 task_exists() {
-    not_implemented "task_exists"
-    return 1
+    local id="$1"
+
+    if get_task_line "$id" > /dev/null; then
+        return 0
+    else
+        return 1
+    fi
 }
 
+# ---------------------------------------------------------
+# project_exists PROJECT_ID
+#   returns 0 if the project is in projects.txt
+# ---------------------------------------------------------
 project_exists() {
-    not_implemented "project_exists"
-    return 1
+    local id="$1"
+
+    # the ID must look like P followed by digits
+    if ! echo "$id" | grep '^P[0-9][0-9]*$' > /dev/null; then
+        return 1
+    fi
+
+    if grep "^$id|" "$PROJECTS_FILE" > /dev/null; then
+        return 0
+    else
+        return 1
+    fi
 }
 
+# ---------------------------------------------------------
+# project_is_active PROJECT_ID
+#   returns 0 if the project exists and its status is Active
+# ---------------------------------------------------------
 project_is_active() {
-    not_implemented "project_is_active"
-    return 1
+    local id="$1"
+
+    if ! project_exists "$id"; then
+        return 1
+    fi
+
+    local status=$(grep "^$id|" "$PROJECTS_FILE" | cut -d'|' -f"$P_STATUS")
+    if [ "$status" = "Active" ]; then
+        return 0
+    else
+        return 1
+    fi
 }
 
 # ---------------------------------------------------------
@@ -444,7 +586,7 @@ parse_options() {
 # 9. MAIN
 # =========================================================
 main() {
-    if [[ $# -gt 0 ]]; then
+    if [ "$#" -gt 0 ]; then
         parse_options "$@"          # command-line mode (never returns)
     fi
     set_data_paths
