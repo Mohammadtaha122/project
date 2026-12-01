@@ -2,8 +2,8 @@ ENCS3130 Linux Lab - Shell Scripting Project: Task & Project Manager
 ====================================================================
 
 Group members:
-  1. NAME1 mohammed taha - 1240040
-  2. NAME2 tamer shehadeh - 1241215
+  1. mohammed taha - 1240040
+  2. tamer shehadeh - 1241215
 
 How to run:
   ./taskman.sh                          interactive menu
