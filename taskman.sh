@@ -279,7 +279,18 @@ is_valid_word() {
 #   Example: awk ... "$TASKS_FILE" | safe_write "$TASKS_FILE"
 # ---------------------------------------------------------
 safe_write() {
-    not_implemented "safe_write"
+    local file="$1"
+    local temp
+
+    temp=$(mktemp "$DATA_DIR/.tmp.XXXXXX") || return 1
+
+    if cat > "$temp"; then
+        if mv -- "$temp" "$file"; then
+            return 0
+        fi
+    fi
+
+    rm -f -- "$temp"
     return 1
 }
 
@@ -290,8 +301,35 @@ safe_write() {
 #   and prints the new zero-padded ID (P004, T017, ...).
 # ---------------------------------------------------------
 next_id() {
-    not_implemented "next_id"
-    return 1
+    local type="$1"
+    local project
+    local task
+    local number
+
+    project=$(grep '^LAST_PROJECT=' "$COUNTERS_FILE" | cut -d'=' -f2)
+    task=$(grep '^LAST_TASK=' "$COUNTERS_FILE" | cut -d'=' -f2)
+
+    project=${project:-0}
+    task=${task:-0}
+
+    case "$type" in
+        P)
+            project=$((project + 1))
+            number="$project"
+            ;;
+        T)
+            task=$((task + 1))
+            number="$task"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+
+    printf 'LAST_PROJECT=%s\nLAST_TASK=%s\n' \
+        "$project" "$task" | safe_write "$COUNTERS_FILE" || return 1
+
+    printf '%s%03d\n' "$type" "$number"
 }
 
 # ---------------------------------------------------------
@@ -302,7 +340,13 @@ next_id() {
 #           STATUS RECUR DELETE
 # ---------------------------------------------------------
 log_action() {
-    not_implemented "log_action"
+    local action="$1"
+    local id="$2"
+    local details="$3"
+
+    printf '[%s] %s %s - %s\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S')" \
+        "$action" "$id" "$details" >> "$ACTIVITY_LOG"
 }
 
 # ---------------------------------------------------------
@@ -311,8 +355,19 @@ log_action() {
 #   Anything else (including Enter) means No -> returns 1.
 # ---------------------------------------------------------
 confirm() {
-    not_implemented "confirm"
-    return 1
+    local question="$1"
+    local answer
+
+    IFS= read -r -p "$question (y/N): " answer || return 1
+
+    case "$answer" in
+        y|Y)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 
@@ -445,8 +500,116 @@ startup_alert() {
 
 # 1. Manage Projects: add / list (with task count) / archive  [Tamer]
 #    Archive only if all its tasks are Completed, ask y/N.
-manage_projects() { not_implemented "Manage Projects"; }
+manage_projects() {
+    local choice name owner id status count
 
+    echo "1) Add Project"
+    echo "2) List Projects"
+    echo "3) Archive Project"
+    echo "0) Back"
+
+    IFS= read -r -p "Choose: " choice
+
+    case "$choice" in
+        1)
+            while true; do
+                IFS= read -r -p "Project name: " name || return
+
+                if is_valid_text "$name"; then
+                    break
+                fi
+
+                echo "Invalid project name."
+            done
+
+            while true; do
+                IFS= read -r -p "Owner: " owner || return
+
+                if is_valid_word "$owner"; then
+                    break
+                fi
+
+                echo "Owner must contain letters only."
+            done
+
+            id=$(next_id P) || return 1
+
+            {
+                cat "$PROJECTS_FILE"
+                printf '%s|%s|%s|%s|Active\n' \
+                    "$id" "$name" "$owner" "$TODAY"
+            } | safe_write "$PROJECTS_FILE" || return 1
+
+            log_action "ADD_PROJECT" "$id" "$name"
+            echo "Project added: $id"
+            ;;
+
+        2)
+            printf '%-8s %-25s %-15s %-12s %-10s %s\n' \
+                "ID" "Name" "Owner" "Created" "Status" "Tasks"
+
+            while IFS='|' read -r id name owner created status; do
+                [ -z "$id" ] && continue
+
+                count=$(awk -F'|' -v id="$id" \
+                    '$2 == id {n++} END {print n+0}' \
+                    "$TASKS_FILE")
+
+                printf '%-8s %-25s %-15s %-12s %-10s %s\n' \
+                    "$id" "$name" "$owner" \
+                    "$created" "$status" "$count"
+            done < "$PROJECTS_FILE"
+            ;;
+
+        3)
+            while true; do
+                IFS= read -r -p "Project ID: " id || return
+
+                if project_exists "$id"; then
+                    break
+                fi
+
+                echo "Project does not exist."
+            done
+
+            if ! project_is_active "$id"; then
+                echo "Project is already archived."
+                return
+            fi
+
+            count=$(awk -F'|' -v id="$id" \
+                '$2 == id && $5 != "Completed" {n++}
+                 END {print n+0}' "$TASKS_FILE")
+
+            if [ "$count" -gt 0 ]; then
+                echo "Cannot archive: unfinished tasks exist."
+                return
+            fi
+
+            if confirm "Archive project $id?"; then
+                awk -F'|' -v OFS='|' -v id="$id" \
+                    '$1 == id {$5="Archived"} {print}' \
+                    "$PROJECTS_FILE" |
+                    safe_write "$PROJECTS_FILE" || return 1
+
+                log_action "ARCHIVE_PROJECT" "$id" \
+                    "Active -> Archived"
+
+                echo "Project archived."
+            else
+                echo "Cancelled."
+            fi
+            ;;
+
+        0)
+            return
+            ;;
+
+        *)
+            echo "Invalid choice."
+            ;;
+    esac
+}
 # 2. Add Task: read and validate all fields, show new ID  [Mohammed]
 add_task() { not_implemented "Add Task"; }
 
