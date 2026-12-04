@@ -461,7 +461,25 @@ project_is_active() {
 #   that are NOT Completed. Prints nothing if none.
 # ---------------------------------------------------------
 blocking_tasks() {
-    not_implemented "blocking_tasks"
+   local id="$1"
+   local depends
+
+   depends=$(get_task_field "$id" "$T_DEPENDS")
+
+    # no dependencies
+    if [ -z "$depends" ] || [ "$depends" = "-" ]; then
+        return 0
+    fi
+
+    # check each dependency
+    for dep in $(echo "$depends" | tr ',' ' '); do
+        if task_exists "$dep"; then
+            local status=$(get_task_field "$dep" "$T_STATUS")
+            if [ "$status" != "Completed" ]; then
+                echo "$dep"
+            fi
+        fi
+    done
 }
 
 # ---------------------------------------------------------
@@ -470,7 +488,7 @@ blocking_tasks() {
 #   of its dependencies is not Completed (Rule 3.4).
 # ---------------------------------------------------------
 is_blocked() {
-    not_implemented "is_blocked"
+    
     return 1
 }
 
@@ -611,7 +629,119 @@ manage_projects() {
     esac
 }
 # 2. Add Task: read and validate all fields, show new ID  [Mohammed]
-add_task() { not_implemented "Add Task"; }
+add_task() { 
+    while true; do
+        IFS= read -r -p "Project ID: " project || return
+
+        project=$(echo "$project" | tr '[a-z]' '[A-Z]')
+        if project_is_active "$project"; then
+            break
+        fi
+
+        echo "Error: project '$project' does not exist or is Archived."
+    done
+
+    while true; do
+        IFS= read -r -p "Title: " title || return
+
+        if is_valid_text "$title"; then
+            break
+        fi
+
+        echo "Error: title must not be empty and cannot contain '|'."
+    done
+
+    while true; do
+        IFS= read -r -p "Priority (High/Medium/Low): " priority || return
+
+        priority=$(normalize_value "$priority" High Medium Low)
+        if [ $? -eq 0 ]; then
+            break
+        fi
+
+        echo "Error: priority must be High, Medium, or Low."
+    done
+
+
+    while true; do
+        IFS= read -r -p "Due date (YYYY-MM-DD): " due || return
+
+        if ! is_valid_date "$due"; then
+            echo "Error: due date must be a valid date in YYYY-MM-DD format."
+    
+        elif [ "$(days_between "$TODAY" "$due")" -lt 0 ]; then
+            echo "Error: due date cannot be in the past."
+        else
+            break
+        fi 
+
+    done
+
+    while true; do
+        IFS= read -r -p "Category: " category || return
+
+        if is_valid_word "$category"; then
+            break
+        fi
+
+        echo "Error: category must be a single word with letters only."
+    done
+
+       while true; do
+        IFS= read -r -p "Dependencies (e.g. T001,T002 or -): " depends || return
+
+        # remove spaces and make letters capital (t001, T002 -> T001,T002)
+        depends=$(echo "$depends" | tr -d ' ' | tr '[a-z]' '[A-Z]')
+
+        # no dependencies
+        if [ -z "$depends" ] || [ "$depends" = "-" ]; then
+            depends="-"
+            break
+        fi
+
+        # check every ID in the list
+        valid=true
+        for dep in $(echo "$depends" | tr ',' ' '); do
+            if ! task_exists "$dep"; then
+                echo "Error: dependency '$dep' does not exist."
+                valid=false
+                break
+            fi
+        done
+
+        if [ "$valid" = "true" ]; then
+            break
+        fi
+    done
+
+        # recurrence: none, daily, weekly or monthly
+    while true; do
+        IFS= read -r -p "Recurrence (none/daily/weekly/monthly): " recur || return
+
+        recur=$(normalize_value "$recur" none daily weekly monthly)
+        if [ "$?" -eq 0 ]; then
+            break
+        fi
+
+        echo "Error: recurrence must be none, daily, weekly or monthly."
+    done
+
+        # save: new ID, add the line to tasks.txt, write to the log
+    id=$(next_id T) || return 1
+
+    {
+        cat "$TASKS_FILE"
+        printf '%s|%s|%s|%s|Pending|%s|%s|%s|%s|%s|-\n' \
+            "$id" "$project" "$title" "$priority" "$due" \
+            "$category" "$depends" "$recur" "$TODAY"
+    } | safe_write "$TASKS_FILE" || return 1
+
+    log_action "ADD_TASK" "$id" "\"$title\" added to $project"
+    echo "Task added: $id"
+    
+
+
+    }
 
 # 3. Update Task: title / priority / due date / category  [Tamer]
 #    Not for Completed tasks. Log shows old -> new value.
@@ -619,7 +749,9 @@ update_task() { not_implemented "Update Task"; }
 
 # 4. Change Task Status: forward only, dependencies,  [Mohammed]
 #    recurrence (new task + STATUS and RECUR log lines).
-change_status() { not_implemented "Change Task Status"; }
+change_status() { 
+    a,
+ }
 
 # 5. Delete Task: refuse if other tasks depend on it, ask y/N  [Tamer]
 delete_task() { not_implemented "Delete Task"; }
