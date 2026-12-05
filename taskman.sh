@@ -745,7 +745,116 @@ add_task() {
 
 # 3. Update Task: title / priority / due date / category  [Tamer]
 #    Not for Completed tasks. Log shows old -> new value.
-update_task() { not_implemented "Update Task"; }
+update_task() {
+    local id choice field old new field_name
+
+    while true; do
+        IFS= read -r -p "Task ID: " id || return
+
+        if task_exists "$id"; then
+            break
+        fi
+
+        echo "Task does not exist."
+    done
+
+    if [ "$(get_task_field "$id" "$T_STATUS")" = "Completed" ]; then
+        echo "Completed tasks cannot be updated."
+        return
+    fi
+
+    echo "1) Title"
+    echo "2) Priority"
+    echo "3) Due Date"
+    echo "4) Category"
+
+    IFS= read -r -p "Choose field: " choice || return
+
+    case "$choice" in
+        1)
+            field="$T_TITLE"
+            field_name="Title"
+
+            while true; do
+                IFS= read -r -p "New title: " new || return
+
+                if is_valid_text "$new"; then
+                    break
+                fi
+
+                echo "Invalid title."
+            done
+            ;;
+
+        2)
+            field="$T_PRIORITY"
+            field_name="Priority"
+
+            while true; do
+                IFS= read -r -p "New priority: " new || return
+
+                if new=$(normalize_value "$new" High Medium Low); then
+                    break
+                fi
+
+                echo "Invalid priority."
+            done
+            ;;
+
+        3)
+            field="$T_DUE"
+            field_name="Due Date"
+
+            while true; do
+                IFS= read -r -p "New due date: " new || return
+
+                if is_valid_date "$new"; then
+                    break
+                fi
+
+                echo "Invalid date."
+            done
+            ;;
+
+        4)
+            field="$T_CATEGORY"
+            field_name="Category"
+
+            while true; do
+                IFS= read -r -p "New category: " new || return
+
+                if is_valid_word "$new"; then
+                    break
+                fi
+
+                echo "Invalid category."
+            done
+            ;;
+
+        *)
+            echo "Invalid choice."
+            return
+            ;;
+    esac
+
+    old=$(get_task_field "$id" "$field")
+
+    if [ "$old" = "$new" ]; then
+        echo "No changes made."
+        return
+    fi
+
+    NEW_VALUE="$new" awk -F'|' -v OFS='|' -v id="$id" -v field="$field" '
+        $1 == id {
+            $field = ENVIRON["NEW_VALUE"]
+        }
+        {print}
+    ' "$TASKS_FILE" | safe_write "$TASKS_FILE" || return 1
+
+    log_action "UPDATE" "$id" "$field_name: $old -> $new"
+
+    echo "Task updated successfully."
+}
 
 # 4. Change Task Status: forward only, dependencies,  [Mohammed]
 #    recurrence (new task + STATUS and RECUR log lines).
@@ -754,11 +863,83 @@ change_status() {
  }
 
 # 5. Delete Task: refuse if other tasks depend on it, ask y/N  [Tamer]
-delete_task() { not_implemented "Delete Task"; }
+delete_task() {
+    local id dependents
 
+    while true; do
+        IFS= read -r -p "Task ID: " id || return
+
+        if task_exists "$id"; then
+            break
+        fi
+
+        echo "Task does not exist."
+    done
+
+    dependents=$(awk -F'|' -v id="$id" '
+        {
+            n = split($8, deps, ",")
+
+            for (i = 1; i <= n; i++) {
+                if (deps[i] == id) {
+                    print $1
+                    break
+                }
+            }
+        }
+    ' "$TASKS_FILE")
+
+    if [ -n "$dependents" ]; then
+        echo "Cannot delete $id."
+        echo "The following tasks depend on it:"
+        echo "$dependents"
+        return
+    fi
+
+    if ! confirm "Delete task $id?"; then
+        return
+    fi
+
+    awk -F'|' -v id="$id" '$1 != id' "$TASKS_FILE" |
+        safe_write "$TASKS_FILE" || return 1
+
+    log_action "DELETE" "$id" "Task deleted"
+
+    echo "Task deleted successfully."
+}
 # 6. List Tasks: aligned columns, sort by priority then due,  [Tamer]
 #    optional project/status filter, mark [BLOCKED].
-list_tasks() { not_implemented "List Tasks"; }
+list_tasks() {
+    local project status
+
+    while true; do
+        IFS= read -r -p "Project ID (Enter for all): " project || return
+
+        if [ -z "$project" ] || project_exists "$project"; then
+            break
+        fi
+
+        echo "Unknown project."
+    done
+
+    while true; do
+        IFS= read -r -p "Status (Enter for all): " status || return
+
+        if [ -z "$status" ]; then
+            break
+        fi
+
+        if status=$(normalize_value "$status" Pending In-Progress Completed); then
+            break
+        fi
+
+        echo "Invalid status."
+    done
+
+    awk -F'|' -v p="$project" -v s="$status" '
+        (p == "" || $2 == p) && (s == "" || $5 == s)
+    ' "$TASKS_FILE" | display_tasks
+}
 
 # 7. Search Tasks: by title keyword / category / priority + count  [Tamer]
 search_tasks() { not_implemented "Search Tasks"; }
