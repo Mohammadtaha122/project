@@ -488,8 +488,19 @@ blocking_tasks() {
 #   of its dependencies is not Completed (Rule 3.4).
 # ---------------------------------------------------------
 is_blocked() {
-    
-    return 1
+    local id="$1"
+    local blockers
+    local status=$(get_task_field "$id" "$T_STATUS")
+    if [ "$status" = "Completed" ]; then
+        return 1
+    fi
+
+    blockers=$(blocking_tasks "$id")
+    if [ -z "$blockers" ]; then
+        return 1
+    else
+        return 0
+    fi
 }
 
 # ---------------------------------------------------------
@@ -507,13 +518,30 @@ dependents_of() {
 # =========================================================
 
 # ---------------------------------------------------------
-# startup_alert  [Mohammed]
-#   Before the first menu: prints
-#   "*** N task(s) OVERDUE, M task(s) due within 2 days. ... ***"
-#   Prints nothing if both are 0.
+# startup_alert
+#   before the first menu: prints how many tasks are overdue
+#   and how many are due within the next 2 days
+#   (prints nothing if both are 0)
 # ---------------------------------------------------------
 startup_alert() {
-    : # TODO - prints nothing for now
+    local id project title priority status due rest days
+    local overdue=0
+    local soon=0
+
+    while IFS='|' read -r id project title priority status due rest; do
+        if [ -n "$id" ] && [ "$status" != "Completed" ]; then
+            days=$(days_between "$TODAY" "$due")
+            if [ "$days" -lt 0 ]; then
+                overdue=$((overdue + 1))
+            elif [ "$days" -le 2 ]; then
+                soon=$((soon + 1))
+            fi
+        fi
+    done < "$TASKS_FILE"
+
+    if [ "$overdue" -gt 0 ] || [ "$soon" -gt 0 ]; then
+        echo "*** $overdue task(s) OVERDUE, $soon task(s) due within 2 days. Choose service 8 for details. ***"
+    fi
 }
 
 # 1. Manage Projects: add / list (with task count) / archive  [Tamer]
@@ -628,8 +656,14 @@ manage_projects() {
             ;;
     esac
 }
-# 2. Add Task: read and validate all fields, show new ID  [Mohammed]
-add_task() { 
+# ---------------------------------------------------------
+# 2. add_task
+#   asks for all the fields of a new task, checks each one,
+#   saves the task and shows its new ID
+# ---------------------------------------------------------
+add_task() {
+    local project title priority due category depends valid dep recur id
+
     while true; do
         IFS= read -r -p "Project ID: " project || return
 
@@ -655,7 +689,7 @@ add_task() {
         IFS= read -r -p "Priority (High/Medium/Low): " priority || return
 
         priority=$(normalize_value "$priority" High Medium Low)
-        if [ $? -eq 0 ]; then
+        if [ "$?" -eq 0 ]; then
             break
         fi
 
@@ -687,7 +721,7 @@ add_task() {
         echo "Error: category must be a single word with letters only."
     done
 
-       while true; do
+    while true; do
         IFS= read -r -p "Dependencies (e.g. T001,T002 or -): " depends || return
 
         # remove spaces and make letters capital (t001, T002 -> T001,T002)
@@ -714,7 +748,7 @@ add_task() {
         fi
     done
 
-        # recurrence: none, daily, weekly or monthly
+    # recurrence: none, daily, weekly or monthly
     while true; do
         IFS= read -r -p "Recurrence (none/daily/weekly/monthly): " recur || return
 
@@ -726,7 +760,7 @@ add_task() {
         echo "Error: recurrence must be none, daily, weekly or monthly."
     done
 
-        # save: new ID, add the line to tasks.txt, write to the log
+    # save: new ID, add the line to tasks.txt, write to the log
     id=$(next_id T) || return 1
 
     {
@@ -738,10 +772,7 @@ add_task() {
 
     log_action "ADD_TASK" "$id" "\"$title\" added to $project"
     echo "Task added: $id"
-    
-
-
-    }
+}
 
 # 3. Update Task: title / priority / due date / category  [Tamer]
 #    Not for Completed tasks. Log shows old -> new value.
@@ -856,11 +887,124 @@ update_task() {
     echo "Task updated successfully."
 }
 
-# 4. Change Task Status: forward only, dependencies,  [Mohammed]
-#    recurrence (new task + STATUS and RECUR log lines).
-change_status() { 
-    a,
- }
+# ---------------------------------------------------------
+# 4. change_status
+#   moves a task to its next status (Rules 3.4, 3.5, 3.6):
+#   - status only moves forward, one step at a time
+#   - a Completed task cannot be changed
+#   - a task can be Completed only if all its dependencies
+#     are Completed (otherwise the blocking tasks are listed)
+#   - completing a recurring task creates its next occurrence
+# ---------------------------------------------------------
+change_status() {
+    local id status new_status blockers dep completed_date old_line new_line line
+    local recurrence project title priority due category new_due new_id
+
+    # task ID: must exist
+    while true; do
+        IFS= read -r -p "Task ID: " id || return
+        id=$(echo "$id" | tr '[a-z]' '[A-Z]')
+        if task_exists "$id"; then
+            break
+        fi
+
+        echo "Task does not exist."
+    done
+
+    # a Completed task cannot be changed (Rule 3.6)
+    status=$(get_task_field "$id" "$T_STATUS")
+    if [ "$status" = "Completed" ]; then
+        echo "Task is already Completed."
+        return
+    fi
+
+    echo "Current status: $status"
+
+    # new status
+    while true; do
+        IFS= read -r -p "New status (Pending/In-Progress/Completed): " new_status || return
+        new_status=$(normalize_value "$new_status" Pending In-Progress Completed)
+        if [ "$?" -eq 0 ]; then
+            break
+        fi
+        echo "Invalid status."
+    done
+
+    # status only moves forward, one step (Rule 3.6)
+    if [ "$status" = "$new_status" ]; then
+        echo "No changes made."
+        return
+
+    elif [ "$status" = "Pending" ] && [ "$new_status" = "In-Progress" ]; then
+        # starting a task is always allowed
+        :
+
+    elif [ "$status" = "In-Progress" ] && [ "$new_status" = "Completed" ]; then
+        # Completed only if all dependencies are Completed (Rule 3.4)
+        blockers=$(blocking_tasks "$id")
+        if [ -n "$blockers" ]; then
+            echo "Error: $id cannot be completed. Blocking tasks:"
+            for dep in $blockers; do
+                echo "  $dep  $(get_task_field "$dep" "$T_TITLE")  ($(get_task_field "$dep" "$T_STATUS"))"
+            done
+            return
+        fi
+
+    elif [ "$status" = "Pending" ] && [ "$new_status" = "Completed" ]; then
+        echo "Error: $id must be In-Progress before it can be Completed."
+        return
+
+    else
+        echo "Invalid status transition."
+        return
+    fi
+
+    # completed date: today if Completed, - otherwise
+    if [ "$new_status" = "Completed" ]; then
+        completed_date="$TODAY"
+    else
+        completed_date="-"
+    fi
+
+    # build the new line of this task
+    old_line=$(get_task_line "$id")
+    new_line="$(echo "$old_line" | cut -d'|' -f1-4)|$new_status|$(echo "$old_line" | cut -d'|' -f6-10)|$completed_date"
+
+    # rewrite tasks.txt: put the new line instead of the old one
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ "$line" = "$old_line" ]; then
+            printf '%s\n' "$new_line"
+        else
+            printf '%s\n' "$line"
+        fi
+    done < "$TASKS_FILE" | safe_write "$TASKS_FILE" || return 1
+
+    log_action "STATUS" "$id" "$status -> $new_status"
+    echo "$id: $status -> $new_status"
+
+    # recurring task: create the next occurrence (Rule 3.5)
+    recurrence=$(get_task_field "$id" "$T_RECUR")
+    if [ "$new_status" = "Completed" ] && [ "$recurrence" != "none" ]; then
+        project=$(get_task_field "$id" "$T_PROJECT")
+        title=$(get_task_field "$id" "$T_TITLE")
+        priority=$(get_task_field "$id" "$T_PRIORITY")
+        due=$(get_task_field "$id" "$T_DUE")
+        category=$(get_task_field "$id" "$T_CATEGORY")
+
+        new_due=$(add_period "$due" "$recurrence") || return 1
+        new_id=$(next_id T) || return 1
+
+        {
+            cat "$TASKS_FILE"
+            printf '%s|%s|%s|%s|Pending|%s|%s|%s|%s|%s|-\n' \
+                "$new_id" "$project" "$title" "$priority" "$new_due" \
+                "$category" "-" "$recurrence" "$TODAY"
+        } | safe_write "$TASKS_FILE" || return 1
+
+        log_action "RECUR" "$new_id" "created from $id, due $new_due"
+        echo "Recurring task: created $new_id, due $new_due"
+    fi
+}
 
 # 5. Delete Task: refuse if other tasks depend on it, ask y/N  [Tamer]
 delete_task() {
@@ -944,20 +1088,175 @@ list_tasks() {
 # 7. Search Tasks: by title keyword / category / priority + count  [Tamer]
 search_tasks() { not_implemented "Search Tasks"; }
 
-# 8. Deadline View: Overdue / Due Today / Next 7 Days  [Mohammed]
-deadline_view() { not_implemented "Deadline View"; }
+# ---------------------------------------------------------
+# 8. deadline_view
+#   shows non-completed tasks in 3 groups, sorted by due date:
+#   overdue, due today, and due in the next 7 days
+# ---------------------------------------------------------
+deadline_view() {
+    local id project title priority status due rest days
 
-# 9. Blocked Tasks Report: each blocked task + its blockers  [Mohammed]
-blocked_report() { not_implemented "Blocked Tasks Report"; }
+    echo "===== Overdue ====="
+    sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
+        if [ "$status" != "Completed" ]; then
+            days=$(days_between "$TODAY" "$due")
+            if [ "$days" -lt 0 ]; then
+                echo "  $id  $title  $due  ($((-days)) day(s) overdue)"
+            fi
+        fi
+    done
 
-# 10. Project Progress Report: counts, %, [#####-----], overdue  [Mohammed]
-progress_report() { not_implemented "Project Progress Report"; }
+    echo "===== Due Today ====="
+    sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
+        if [ "$status" != "Completed" ]; then
+            days=$(days_between "$TODAY" "$due")
+            if [ "$days" -eq 0 ]; then
+                echo "  $id  $title  $due"
+            fi
+        fi
+    done
+
+    echo "===== Due in the Next 7 Days ====="
+    sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
+        if [ "$status" != "Completed" ]; then
+            days=$(days_between "$TODAY" "$due")
+            if [ "$days" -ge 1 ] && [ "$days" -le 7 ]; then
+                echo "  $id  $title  $due  ($days day(s) left)"
+            fi
+        fi
+    done
+}
+
+# ---------------------------------------------------------
+# 9. blocked_report
+#   for every blocked task, shows the dependencies that
+#   block it and their current status
+# ---------------------------------------------------------
+blocked_report() {
+    local id project title rest dep
+
+    echo "===== Blocked Tasks ====="
+    while IFS='|' read -r id project title rest; do
+        if is_blocked "$id"; then
+            echo "$id  $title"
+            for dep in $(blocking_tasks "$id"); do
+                echo "    blocked by $dep  $(get_task_field "$dep" "$T_TITLE")  ($(get_task_field "$dep" "$T_STATUS"))"
+            done
+        fi
+    done < "$TASKS_FILE"
+}
+
+# ---------------------------------------------------------
+# 10. progress_report
+#   for each project: number of tasks, Pending / In-Progress /
+#   Completed, completion %, a 10-character bar, and overdue tasks
+# ---------------------------------------------------------
+progress_report() {
+    local pid name rest total pending progress done_count overdue
+    local percent filled bar i tid project title priority status due days
+
+    echo "============= Project Progress Report ($TODAY) ============="
+    while IFS='|' read -r pid name rest; do
+        # count the tasks of this project (field 2 = project, field 5 = status)
+        total=$(cut -d'|' -f2 "$TASKS_FILE" | grep "^$pid$" | wc -l)
+        pending=$(cut -d'|' -f2,5 "$TASKS_FILE" | grep "^$pid|Pending$" | wc -l)
+        progress=$(cut -d'|' -f2,5 "$TASKS_FILE" | grep "^$pid|In-Progress$" | wc -l)
+        done_count=$(cut -d'|' -f2,5 "$TASKS_FILE" | grep "^$pid|Completed$" | wc -l)
+
+        # completion percentage (0 if the project has no tasks)
+        if [ "$total" -eq 0 ]; then
+            percent=0
+        else
+            percent=$((done_count * 100 / total))
+        fi
+
+        # progress bar: one # for every 10%, - for the rest
+        filled=$((percent / 10))
+        bar=""
+        for ((i = 1; i <= 10; i++)); do
+            if [ "$i" -le "$filled" ]; then
+                bar="$bar#"
+            else
+                bar="$bar-"
+            fi
+        done
+
+        # overdue: not Completed and due date before today
+        overdue=0
+        while IFS='|' read -r tid project title priority status due rest; do
+            if [ "$project" = "$pid" ] && [ "$status" != "Completed" ]; then
+                days=$(days_between "$TODAY" "$due")
+                if [ "$days" -lt 0 ]; then
+                    overdue=$((overdue + 1))
+                fi
+            fi
+        done < "$TASKS_FILE"
+
+        printf '%-5s %-22s [%s] %3d%%  %d/%d done  (Pending %d, In-Progress %d)  Overdue: %d\n' \
+            "$pid" "$name" "$bar" "$percent" "$done_count" "$total" \
+            "$pending" "$progress" "$overdue"
+    done < "$PROJECTS_FILE"
+}
 
 # 11. Statistics Summary  [Tamer]
 statistics_summary() { not_implemented "Statistics Summary"; }
 
-# 12. Export Completed Tasks to completed_YYYY-MM-DD.txt  [Mohammed]
-export_completed() { not_implemented "Export Completed Tasks"; }
+# ---------------------------------------------------------
+# 12. export_completed
+#   writes the Completed tasks (all, or of one project) to
+#   data/completed_YYYY-MM-DD.txt, sorted by completion date,
+#   with a header line; tasks.txt is not changed
+# ---------------------------------------------------------
+export_completed() {
+    local project file line status task_project tasks count
+
+    # which project? (Enter = all projects)
+    while true; do
+        IFS= read -r -p "Project ID (Enter for all): " project || return
+        project=$(echo "$project" | tr '[a-z]' '[A-Z]')
+        if [ -z "$project" ] || project_exists "$project"; then
+            break
+        fi
+        echo "Error: project '$project' does not exist."
+    done
+
+    # the report file is named after the reference date
+    file="$DATA_DIR/completed_$TODAY.txt"
+    if [ -f "$file" ]; then
+        if ! confirm "File $file already exists. Overwrite?"; then
+            echo "Cancelled."
+            return
+        fi
+    fi
+
+    # the Completed tasks we want, sorted by completion date (field 11)
+    tasks=$(while IFS= read -r line; do
+                status=$(echo "$line" | cut -d'|' -f5)
+                task_project=$(echo "$line" | cut -d'|' -f2)
+                if [ "$status" = "Completed" ]; then
+                    if [ -z "$project" ] || [ "$task_project" = "$project" ]; then
+                        printf '%s\n' "$line"
+                    fi
+                fi
+            done < "$TASKS_FILE" | sort -t'|' -k11,11)
+
+    # how many tasks
+    if [ -z "$tasks" ]; then
+        count=0
+    else
+        count=$(printf '%s\n' "$tasks" | wc -l)
+    fi
+
+    # write the report (header line, then the tasks)
+    {
+        echo "Completed tasks report - reference date $TODAY - $count task(s)"
+        if [ -n "$tasks" ]; then
+            printf '%s\n' "$tasks"
+        fi
+    } | safe_write "$file" || return 1
+
+    echo "Exported $count task(s) to $file"
+}
 
 # 13. Activity History: last N lines, or by project/task ID  [Tamer]
 activity_history() { not_implemented "Activity History"; }
@@ -1038,11 +1337,37 @@ usage() {
 list_view() { not_implemented "list_view $1"; }
 
 # ---------------------------------------------------------
-# notify_mode  [Mohammed]
-#   For -n (cron): appends OVERDUE / DUE-SOON lines (or one
-#   OK line) to notifications.log. Prints nothing. Read-only.
+# notify_mode  (option -n, used by cron)
+#   appends one line to notifications.log for every
+#   non-completed task that is overdue or due within 2 days,
+#   or one OK line if there is nothing to report.
+#   It prints nothing and changes no other file.
 # ---------------------------------------------------------
-notify_mode() { not_implemented "notify_mode"; }
+notify_mode() {
+    local id project title priority status due rest days now
+    local found=no
+
+    now=$(date '+%Y-%m-%d %H:%M:%S')
+
+    while IFS='|' read -r id project title priority status due rest; do
+        if [ -n "$id" ] && [ "$status" != "Completed" ]; then
+            days=$(days_between "$TODAY" "$due")
+            if [ "$days" -lt 0 ]; then
+                printf '[%s] OVERDUE  %s "%s" (%s) - %d day(s) overdue\n' \
+                    "$now" "$id" "$title" "$project" $((-days)) >> "$NOTIFY_LOG"
+                found=yes
+            elif [ "$days" -le 2 ]; then
+                printf '[%s] DUE-SOON %s "%s" (%s) - due in %d day(s)\n' \
+                    "$now" "$id" "$title" "$project" "$days" >> "$NOTIFY_LOG"
+                found=yes
+            fi
+        fi
+    done < "$TASKS_FILE"
+
+    if [ "$found" = "no" ]; then
+        echo "[$now] OK - no overdue or upcoming tasks" >> "$NOTIFY_LOG"
+    fi
+}
 
 # ---------------------------------------------------------
 # parse_options "$@"  [Tamer]
@@ -1053,6 +1378,16 @@ notify_mode() { not_implemented "notify_mode"; }
 #   and run the chosen action, then exit 0.
 # ---------------------------------------------------------
 parse_options() {
+    # TEMPORARY until Tamer writes getopts: only "-n" works,
+    # so cron can be tested. Replace this whole body later.
+    if [ "$#" -eq 1 ] && [ "$1" = "-n" ]; then
+        set_data_paths
+        set_today ""
+        init_data_dir
+        notify_mode
+        exit 0
+    fi
+
     not_implemented "parse_options"
     exit 1
 }
