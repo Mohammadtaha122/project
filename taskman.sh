@@ -1086,8 +1086,68 @@ list_tasks() {
 }
 
 # 7. Search Tasks: by title keyword / category / priority + count  [Tamer]
-search_tasks() { not_implemented "Search Tasks"; }
+search_tasks() {
+    local choice keyword results count
 
+    echo "1) Search by title"
+    echo "2) Search by category"
+    echo "3) Search by priority"
+    echo "0) Back"
+
+    IFS= read -r -p "Choose: " choice || return
+
+    case "$choice" in
+        1)
+            IFS= read -r -p "Title keyword: " keyword || return
+
+            results=$(KEYWORD="$keyword" awk -F'|' '
+                index(tolower($3), tolower(ENVIRON["KEYWORD"])) > 0
+            ' "$TASKS_FILE")
+            ;;
+
+        2)
+            IFS= read -r -p "Category: " keyword || return
+
+            results=$(awk -F'|' -v k="$keyword" '
+                tolower($7) == tolower(k)
+            ' "$TASKS_FILE")
+            ;;
+
+        3)
+            IFS= read -r -p "Priority: " keyword || return
+
+            if ! keyword=$(normalize_value "$keyword" High Medium Low); then
+                echo "Invalid priority."
+                return
+            fi
+
+            results=$(awk -F'|' -v k="$keyword" '
+                $4 == k
+            ' "$TASKS_FILE")
+            ;;
+
+        0)
+            return
+            ;;
+
+        *)
+            echo "Invalid choice."
+            return
+            ;;
+    esac
+
+    if [ -z "$results" ]; then
+        echo "No matching tasks found."
+        echo "Total matches: 0"
+        return
+    fi
+
+    printf '%s\n' "$results" | display_tasks
+
+    count=$(printf '%s\n' "$results" | wc -l)
+
+    echo "Total matches: $count"
+}
 # ---------------------------------------------------------
 # 8. deadline_view
 #   shows non-completed tasks in 3 groups, sorted by due date:
@@ -1199,7 +1259,46 @@ progress_report() {
 }
 
 # 11. Statistics Summary  [Tamer]
-statistics_summary() { not_implemented "Statistics Summary"; }
+statistics_summary() {
+    awk -F'|' '
+        NF > 0 {
+            total++
+
+            status[$5]++
+            priority[$4]++
+            category[$7]++
+        }
+
+        END {
+            print "===== Statistics Summary ====="
+
+            printf "Total tasks: %d\n", total
+
+            print "\nBy Status:"
+            printf "Pending: %d\n", status["Pending"]
+            printf "In-Progress: %d\n", status["In-Progress"]
+            printf "Completed: %d\n", status["Completed"]
+
+            print "\nBy Priority:"
+            printf "High: %d\n", priority["High"]
+            printf "Medium: %d\n", priority["Medium"]
+            printf "Low: %d\n", priority["Low"]
+
+            print "\nBy Category:"
+            for (c in category) {
+                printf "%s: %d\n", c, category[c]
+            }
+
+            if (total > 0) {
+                percent = status["Completed"] * 100 / total
+            } else {
+                percent = 0
+            }
+
+            printf "\nCompletion rate: %.2f%%\n", percent
+        }
+    ' "$TASKS_FILE"
+}
 
 # ---------------------------------------------------------
 # 12. export_completed
@@ -1259,7 +1358,49 @@ export_completed() {
 }
 
 # 13. Activity History: last N lines, or by project/task ID  [Tamer]
-activity_history() { not_implemented "Activity History"; }
+activity_history() {
+    local choice n id
+
+    echo "1) Show last N activities"
+    echo "2) Search by project/task ID"
+    echo "0) Back"
+
+    IFS= read -r -p "Choose: " choice || return
+
+    case "$choice" in
+        1)
+            IFS= read -r -p "Number of activities: " n || return
+
+            if [[ ! "$n" =~ ^[1-9][0-9]*$ ]]; then
+                echo "Invalid number."
+                return
+            fi
+
+            tail -n "$n" "$ACTIVITY_LOG"
+            ;;
+
+        2)
+            IFS= read -r -p "Project or Task ID: " id || return
+
+            if [[ ! "$id" =~ ^[PT][0-9]+$ ]]; then
+                echo "Invalid ID."
+                return
+            fi
+
+            grep -w -- "$id" "$ACTIVITY_LOG" ||
+                echo "No matching activities."
+            ;;
+
+        0)
+            return
+            ;;
+
+        *)
+            echo "Invalid choice."
+            return
+            ;;
+    esac
+}
 
 
 # =========================================================
@@ -1334,7 +1475,46 @@ usage() {
 #   For -l: prints all / overdue / today / week / blocked.
 #   Unknown VIEW -> stderr, exit 2.
 # ---------------------------------------------------------
-list_view() { not_implemented "list_view $1"; }
+list_view() {
+    local view="$1"
+
+    case "$view" in
+        all)
+            display_tasks < "$TASKS_FILE"
+            ;;
+
+        overdue)
+            awk -F'|' -v today="$TODAY" '
+                $5 != "Completed" && $6 < today
+            ' "$TASKS_FILE" | display_tasks
+            ;;
+
+        today)
+            awk -F'|' -v today="$TODAY" '
+                $5 != "Completed" && $6 == today
+            ' "$TASKS_FILE" | display_tasks
+            ;;
+
+        week)
+            local end_date
+            end_date=$(date -d "$TODAY +7 days" +%F)
+
+            awk -F'|' -v today="$TODAY" -v end="$end_date" '
+                $5 != "Completed" &&
+                $6 > today && $6 <= end
+            ' "$TASKS_FILE" | display_tasks
+            ;;
+
+        blocked)
+            blocked_report
+            ;;
+
+        *)
+            echo "Error: unknown view '$view'." >&2
+            exit 2
+            ;;
+    esac
+}
 
 # ---------------------------------------------------------
 # notify_mode  (option -n, used by cron)
@@ -1378,18 +1558,80 @@ notify_mode() {
 #   and run the chosen action, then exit 0.
 # ---------------------------------------------------------
 parse_options() {
-    # TEMPORARY until Tamer writes getopts: only "-n" works,
-    # so cron can be tested. Replace this whole body later.
-    if [ "$#" -eq 1 ] && [ "$1" = "-n" ]; then
-        set_data_paths
-        set_today ""
-        init_data_dir
-        notify_mode
+    local opt action="" view="" opt_date=""
+    local actions=0
+
+    OPTIND=1
+
+    if [ "$#" -eq 1 ] && [ "$1" = "-h" ]; then
+        usage
         exit 0
     fi
 
-    not_implemented "parse_options"
-    exit 1
+    while getopts "hf:t:l:Rn" opt; do
+        case "$opt" in
+            f)
+                DATA_DIR="$OPTARG"
+                ;;
+
+            t)
+                opt_date="$OPTARG"
+                ;;
+
+            l)
+                action="list"
+                view="$OPTARG"
+                actions=$((actions + 1))
+                ;;
+
+            R)
+                action="report"
+                actions=$((actions + 1))
+                ;;
+
+            n)
+                action="notify"
+                actions=$((actions + 1))
+                ;;
+
+            h)
+                echo "Error: -h must be used alone." >&2
+                exit 1
+                ;;
+
+            *)
+                usage >&2
+                exit 1
+                ;;
+        esac
+    done
+
+    shift $((OPTIND - 1))
+
+    if [ "$#" -ne 0 ] || [ "$actions" -ne 1 ]; then
+        echo "Error: exactly one action is required." >&2
+        exit 1
+    fi
+
+    set_data_paths
+    set_today "$opt_date"
+    init_data_dir
+
+    case "$action" in
+        list)
+            list_view "$view"
+            ;;
+
+        report)
+            progress_report
+            ;;
+
+        notify)
+            notify_mode
+            ;;
+    esac
+
+    exit 0
 }
 
 
