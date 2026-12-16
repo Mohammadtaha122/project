@@ -11,3 +11,15 @@ T010|P001|Monthly progress report|High|In-Progress|2026-10-31|Work|-|monthly|202
 T011|P002|Backup lab files|Low|Pending|2027-01-31|Work|-|monthly|2026-11-01|-
 T012|P001|Prepare final slides|Medium|Pending|2026-12-20|Work|-|none|2026-11-18|-
 T013|P002|Weekly lab report|High|Pending|2026-11-27|Study|-|weekly|2026-11-13|-
+T014|P002|Write lab 7 code|High|Completed|2026-11-10|Study|-|none|2026-11-01|2026-11-09
+T015|P002|Test lab 7 code|High|In-Progress|2026-11-25|Study|T014|none|2026-11-02|-
+T016|P002|Write lab 7 report|Medium|Pending|2026-11-28|Study|T015|none|2026-11-02|-
+T017|P002|Submit lab 7|High|Pending|2026-12-01|Study|T016|none|2026-11-02|-
+T018|P001|Present first results|Medium|Pending|2026-12-05|Meeting|T003,T014|none|2026-11-05|-
+T019|P001|Collect survey data|Medium|Completed|2026-11-15|Work|-|none|2026-11-01|2026-11-14
+T020|P001|Clean survey data|Low|Completed|2026-11-22|Work|-|none|2026-11-03|2026-11-22
+T021|P002|Lab 5 quiz review|Low|Completed|2026-11-05|Study|-|none|2026-10-25|2026-11-08
+T022|P001|Send draft to supervisor|High|Completed|2026-11-12|Work|-|none|2026-11-01|2026-11-18
+T023|P001|Analyse survey results|High|In-Progress|2026-11-29|Work|T019,T020|none|2026-11-10|-
+T024|P002|Fix quiz mistakes|Medium|Pending|2026-12-03|Study|T021|none|2026-11-10|-
+T025|P001|Save backup to C:\project\backup|Low|Pending|2026-11-25|Work|-|none|2026-11-12|-
