@@ -3,16 +3,6 @@
 # Task & Project Manager - ENCS3130 Linux Lab
 # Students: mohammed taha - 1240040, tamer shehadeh - 1241215
 # =========================================================
-#
-# Owner tags used below:
-#   [Mohammed] [Tamer] [Both]  -> who writes the function
-#   [DONE]                     -> already implemented
-#
-# Every "TODO" function currently prints "Not implemented yet".
-# Replace its body with the real code, keep its name and its
-# inputs/outputs exactly as described in the comment above it,
-# so the other partner can use it before it is finished.
-# =========================================================
 
 # ---------------------------------------------------------
 # Global settings
@@ -33,18 +23,13 @@ T_CATEGORY=7; T_DEPENDS=8; T_RECUR=9; T_CREATED=10; T_COMPLETED=11
 # Field numbers in projects.txt
 P_ID=1; P_NAME=2; P_OWNER=3; P_CREATED=4; P_STATUS=5
 
-# Small helper used by every function that is not written yet
-not_implemented() {
-    echo "[$1] Not implemented yet."
-}
-
 
 # =========================================================
 # 1. SETUP HELPERS
 # =========================================================
 
 # ---------------------------------------------------------
-# set_data_paths  [DONE]
+# set_data_paths
 #   Builds the full paths of all data files from DATA_DIR.
 #   Call it again if DATA_DIR changes (option -f).
 # ---------------------------------------------------------
@@ -57,7 +42,7 @@ set_data_paths() {
 }
 
 # ---------------------------------------------------------
-# init_data_dir  [DONE]
+# init_data_dir
 #   Creates the data directory and any missing file (empty).
 # ---------------------------------------------------------
 init_data_dir() {
@@ -72,12 +57,28 @@ init_data_dir() {
 }
 
 
+# ---------------------------------------------------------
+# print_file FILE
+#   prints the file and makes sure it ends with a newline,
+#   so a new line added after it never sticks to the last line
+# ---------------------------------------------------------
+print_file() {
+    local file="$1"
+
+    cat "$file"
+    # the last character is not a newline -> add one
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+        echo
+    fi
+}
+
+
 # =========================================================
 # 2. DATE HELPERS
 # =========================================================
 
 # ---------------------------------------------------------
-# is_valid_date DATE  [DONE]
+# is_valid_date DATE
 #   Returns 0 if DATE is YYYY-MM-DD and a real calendar date.
 # ---------------------------------------------------------
 is_valid_date() {
@@ -98,7 +99,7 @@ is_valid_date() {
 }
 
 # ---------------------------------------------------------
-# set_today [OPTION_DATE]  [DONE]
+# set_today [OPTION_DATE]
 #   Sets the global TODAY (Rule 3.1): -t value, then the
 #   TODAY environment variable, then the real date.
 #   Invalid date -> message on stderr, exit 2.
@@ -117,7 +118,7 @@ set_today() {
 }
 
 # ---------------------------------------------------------
-# days_between FROM TO  [Mohammed]
+# days_between FROM TO
 #   Prints the number of days from FROM to TO (TO - FROM).
 #   Example: days_between 2026-11-22 2026-11-24  -> 2
 #            days_between 2026-11-24 2026-11-22  -> -2
@@ -142,7 +143,7 @@ days_between() {
 }
 
 # ---------------------------------------------------------
-# add_period DATE RECURRENCE  [Mohammed]
+# add_period DATE RECURRENCE
 #   Prints DATE shifted by one period (Rule 3.5):
 #     daily -> +1 day, weekly -> +7 days,
 #     monthly -> same day next month, or the last day of
@@ -199,7 +200,7 @@ add_period() {
 # =========================================================
 
 # ---------------------------------------------------------
-# normalize_value VALUE ALLOWED1 ALLOWED2 ...  [Mohammed]
+# normalize_value VALUE ALLOWED1 ALLOWED2 ...
 #   Case-insensitive match of VALUE against the allowed list.
 #   Prints the allowed value in its exact form and returns 0,
 #   or returns 1 if there is no match.
@@ -229,7 +230,7 @@ normalize_value() {
 }
 
 # ---------------------------------------------------------
-# is_valid_text TEXT  [Mohammed]
+# is_valid_text TEXT
 #   Returns 0 if TEXT is not empty and has no '|' character.
 #   (Used for task titles and project names.)
 # ---------------------------------------------------------
@@ -250,7 +251,7 @@ is_valid_text() {
 }
 
 # ---------------------------------------------------------
-# is_valid_word WORD  [Mohammed]
+# is_valid_word WORD
 #   Returns 0 if WORD is one word made of letters only.
 #   (Used for category and owner.)
 # ---------------------------------------------------------
@@ -271,7 +272,7 @@ is_valid_word() {
 # =========================================================
 
 # ---------------------------------------------------------
-# safe_write FILE  [Tamer]
+# safe_write FILE
 #   Reads the NEW full content of FILE from standard input,
 #   writes it to a temp file created INSIDE the data dir
 #   (mktemp "$DATA_DIR/.tmp.XXXXXX"), then mv's it over FILE.
@@ -295,7 +296,7 @@ safe_write() {
 }
 
 # ---------------------------------------------------------
-# next_id TYPE  [Tamer]
+# next_id TYPE
 #   TYPE is P (project) or T (task).
 #   Reads counters.txt, adds 1, saves it back with safe_write,
 #   and prints the new zero-padded ID (P004, T017, ...).
@@ -333,7 +334,7 @@ next_id() {
 }
 
 # ---------------------------------------------------------
-# log_action ACTION ID DETAILS  [Tamer]
+# log_action ACTION ID DETAILS
 #   Appends one line to activity.log:
 #   [YYYY-MM-DD HH:MM:SS] ACTION ID - DETAILS
 #   ACTION: ADD_PROJECT ARCHIVE_PROJECT ADD_TASK UPDATE
@@ -350,7 +351,7 @@ log_action() {
 }
 
 # ---------------------------------------------------------
-# confirm QUESTION  [Tamer]
+# confirm QUESTION
 #   Asks "QUESTION (y/N): ". Returns 0 only for y or Y.
 #   Anything else (including Enter) means No -> returns 1.
 # ---------------------------------------------------------
@@ -372,7 +373,7 @@ confirm() {
 
 
 # =========================================================
-# 5. DATA ACCESS HELPERS  [Both - write them together]
+# 5. DATA ACCESS HELPERS
 # =========================================================
 
 # ---------------------------------------------------------
@@ -461,10 +462,10 @@ project_is_active() {
 #   that are NOT Completed. Prints nothing if none.
 # ---------------------------------------------------------
 blocking_tasks() {
-   local id="$1"
-   local depends
+    local id="$1"
+    local depends dep status
 
-   depends=$(get_task_field "$id" "$T_DEPENDS")
+    depends=$(get_task_field "$id" "$T_DEPENDS")
 
     # no dependencies
     if [ -z "$depends" ] || [ "$depends" = "-" ]; then
@@ -474,7 +475,7 @@ blocking_tasks() {
     # check each dependency
     for dep in $(echo "$depends" | tr ',' ' '); do
         if task_exists "$dep"; then
-            local status=$(get_task_field "$dep" "$T_STATUS")
+            status=$(get_task_field "$dep" "$T_STATUS")
             if [ "$status" != "Completed" ]; then
                 echo "$dep"
             fi
@@ -503,13 +504,48 @@ is_blocked() {
     fi
 }
 
+
 # ---------------------------------------------------------
-# dependents_of TASK_ID
-#   Prints (one per line) the IDs of all tasks that list
-#   TASK_ID in their DEPENDS_ON field.
+# display_tasks
+#   reads task lines from standard input and prints them in
+#   aligned columns, sorted by priority (High, Medium, Low)
+#   then by due date; blocked tasks are marked [BLOCKED]
 # ---------------------------------------------------------
-dependents_of() {
-    not_implemented "dependents_of"
+display_tasks() {
+    local line priority rank sorted
+    local id project title status due rest mark
+
+    # put a number in front of each line for its priority,
+    # sort by that number and then by the due date (field 7 now),
+    # then remove the number again
+    sorted=$(while IFS= read -r line || [ -n "$line" ]; do
+                 if [ -z "$line" ]; then
+                     continue
+                 fi
+                 priority=$(echo "$line" | cut -d'|' -f4)
+                 case "$priority" in
+                     High)   rank=1 ;;
+                     Medium) rank=2 ;;
+                     *)      rank=3 ;;
+                 esac
+                 printf '%s|%s\n' "$rank" "$line"
+             done | sort -t'|' -k1,1n -k7,7 | cut -d'|' -f2-)
+
+    if [ -z "$sorted" ]; then
+        echo "No tasks to show."
+        return
+    fi
+
+    printf '%-6s %-7s %-30s %-8s %-12s %-11s\n' \
+        "ID" "Project" "Title" "Priority" "Status" "Due"
+    printf '%s\n' "$sorted" | while IFS='|' read -r id project title priority status due rest; do
+        mark=""
+        if is_blocked "$id"; then
+            mark="[BLOCKED]"
+        fi
+        printf '%-6s %-7s %-30s %-8s %-12s %-11s %s\n' \
+            "$id" "$project" "$title" "$priority" "$status" "$due" "$mark"
+    done
 }
 
 
@@ -528,7 +564,7 @@ startup_alert() {
     local overdue=0
     local soon=0
 
-    while IFS='|' read -r id project title priority status due rest; do
+    while IFS='|' read -r id project title priority status due rest || [ -n "$id" ]; do
         if [ -n "$id" ] && [ "$status" != "Completed" ]; then
             days=$(days_between "$TODAY" "$due")
             if [ "$days" -lt 0 ]; then
@@ -544,7 +580,7 @@ startup_alert() {
     fi
 }
 
-# 1. Manage Projects: add / list (with task count) / archive  [Tamer]
+# 1. Manage Projects: add / list (with task count) / archive
 #    Archive only if all its tasks are Completed, ask y/N.
 manage_projects() {
     local choice name owner id status count
@@ -581,7 +617,7 @@ manage_projects() {
             id=$(next_id P) || return 1
 
             {
-                cat "$PROJECTS_FILE"
+                print_file "$PROJECTS_FILE"
                 printf '%s|%s|%s|%s|Active\n' \
                     "$id" "$name" "$owner" "$TODAY"
             } | safe_write "$PROJECTS_FILE" || return 1
@@ -594,7 +630,7 @@ manage_projects() {
             printf '%-8s %-25s %-15s %-12s %-10s %s\n' \
                 "ID" "Name" "Owner" "Created" "Status" "Tasks"
 
-            while IFS='|' read -r id name owner created status; do
+            while IFS='|' read -r id name owner created status || [ -n "$id" ]; do
                 [ -z "$id" ] && continue
 
                 count=$(awk -F'|' -v id="$id" \
@@ -610,6 +646,7 @@ manage_projects() {
         3)
             while true; do
                 IFS= read -r -p "Project ID: " id || return
+                id=$(echo "$id" | tr '[a-z]' '[A-Z]')
 
                 if project_exists "$id"; then
                     break
@@ -764,7 +801,7 @@ add_task() {
     id=$(next_id T) || return 1
 
     {
-        cat "$TASKS_FILE"
+        print_file "$TASKS_FILE"
         printf '%s|%s|%s|%s|Pending|%s|%s|%s|%s|%s|-\n' \
             "$id" "$project" "$title" "$priority" "$due" \
             "$category" "$depends" "$recur" "$TODAY"
@@ -774,13 +811,14 @@ add_task() {
     echo "Task added: $id"
 }
 
-# 3. Update Task: title / priority / due date / category  [Tamer]
+# 3. Update Task: title / priority / due date / category
 #    Not for Completed tasks. Log shows old -> new value.
 update_task() {
     local id choice field old new field_name
 
     while true; do
         IFS= read -r -p "Task ID: " id || return
+        id=$(echo "$id" | tr '[a-z]' '[A-Z]')
 
         if task_exists "$id"; then
             break
@@ -995,7 +1033,7 @@ change_status() {
         new_id=$(next_id T) || return 1
 
         {
-            cat "$TASKS_FILE"
+            print_file "$TASKS_FILE"
             printf '%s|%s|%s|%s|Pending|%s|%s|%s|%s|%s|-\n' \
                 "$new_id" "$project" "$title" "$priority" "$new_due" \
                 "$category" "-" "$recurrence" "$TODAY"
@@ -1006,12 +1044,13 @@ change_status() {
     fi
 }
 
-# 5. Delete Task: refuse if other tasks depend on it, ask y/N  [Tamer]
+# 5. Delete Task: refuse if other tasks depend on it, ask y/N
 delete_task() {
-    local id dependents
+    local id dependents title
 
     while true; do
         IFS= read -r -p "Task ID: " id || return
+        id=$(echo "$id" | tr '[a-z]' '[A-Z]')
 
         if task_exists "$id"; then
             break
@@ -1041,23 +1080,28 @@ delete_task() {
     fi
 
     if ! confirm "Delete task $id?"; then
+        echo "Cancelled."
         return
     fi
+
+    # keep the title for the log before the line is removed
+    title=$(get_task_field "$id" "$T_TITLE")
 
     awk -F'|' -v id="$id" '$1 != id' "$TASKS_FILE" |
         safe_write "$TASKS_FILE" || return 1
 
-    log_action "DELETE" "$id" "Task deleted"
+    log_action "DELETE" "$id" "\"$title\""
 
     echo "Task deleted successfully."
 }
-# 6. List Tasks: aligned columns, sort by priority then due,  [Tamer]
+# 6. List Tasks: aligned columns, sort by priority then due,
 #    optional project/status filter, mark [BLOCKED].
 list_tasks() {
     local project status
 
     while true; do
         IFS= read -r -p "Project ID (Enter for all): " project || return
+        project=$(echo "$project" | tr '[a-z]' '[A-Z]')
 
         if [ -z "$project" ] || project_exists "$project"; then
             break
@@ -1085,7 +1129,7 @@ list_tasks() {
     ' "$TASKS_FILE" | display_tasks
 }
 
-# 7. Search Tasks: by title keyword / category / priority + count  [Tamer]
+# 7. Search Tasks: by title keyword / category / priority + count
 search_tasks() {
     local choice keyword results count
 
@@ -1158,7 +1202,7 @@ deadline_view() {
 
     echo "===== Overdue ====="
     sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
-        if [ "$status" != "Completed" ]; then
+        if [ -n "$id" ] && [ "$status" != "Completed" ]; then
             days=$(days_between "$TODAY" "$due")
             if [ "$days" -lt 0 ]; then
                 echo "  $id  $title  $due  ($((-days)) day(s) overdue)"
@@ -1168,7 +1212,7 @@ deadline_view() {
 
     echo "===== Due Today ====="
     sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
-        if [ "$status" != "Completed" ]; then
+        if [ -n "$id" ] && [ "$status" != "Completed" ]; then
             days=$(days_between "$TODAY" "$due")
             if [ "$days" -eq 0 ]; then
                 echo "  $id  $title  $due"
@@ -1178,7 +1222,7 @@ deadline_view() {
 
     echo "===== Due in the Next 7 Days ====="
     sort -t'|' -k6,6 "$TASKS_FILE" | while IFS='|' read -r id project title priority status due rest; do
-        if [ "$status" != "Completed" ]; then
+        if [ -n "$id" ] && [ "$status" != "Completed" ]; then
             days=$(days_between "$TODAY" "$due")
             if [ "$days" -ge 1 ] && [ "$days" -le 7 ]; then
                 echo "  $id  $title  $due  ($days day(s) left)"
@@ -1196,8 +1240,8 @@ blocked_report() {
     local id project title rest dep
 
     echo "===== Blocked Tasks ====="
-    while IFS='|' read -r id project title rest; do
-        if is_blocked "$id"; then
+    while IFS='|' read -r id project title rest || [ -n "$id" ]; do
+        if [ -n "$id" ] && is_blocked "$id"; then
             echo "$id  $title"
             for dep in $(blocking_tasks "$id"); do
                 echo "    blocked by $dep  $(get_task_field "$dep" "$T_TITLE")  ($(get_task_field "$dep" "$T_STATUS"))"
@@ -1216,7 +1260,10 @@ progress_report() {
     local percent filled bar i tid project title priority status due days
 
     echo "============= Project Progress Report ($TODAY) ============="
-    while IFS='|' read -r pid name rest; do
+    while IFS='|' read -r pid name rest || [ -n "$pid" ]; do
+        if [ -z "$pid" ]; then
+            continue
+        fi
         # count the tasks of this project (field 2 = project, field 5 = status)
         total=$(cut -d'|' -f2 "$TASKS_FILE" | grep "^$pid$" | wc -l)
         pending=$(cut -d'|' -f2,5 "$TASKS_FILE" | grep "^$pid|Pending$" | wc -l)
@@ -1243,7 +1290,7 @@ progress_report() {
 
         # overdue: not Completed and due date before today
         overdue=0
-        while IFS='|' read -r tid project title priority status due rest; do
+        while IFS='|' read -r tid project title priority status due rest || [ -n "$tid" ]; do
             if [ "$project" = "$pid" ] && [ "$status" != "Completed" ]; then
                 days=$(days_between "$TODAY" "$due")
                 if [ "$days" -lt 0 ]; then
@@ -1258,15 +1305,33 @@ progress_report() {
     done < "$PROJECTS_FILE"
 }
 
-# 11. Statistics Summary  [Tamer]
+# 11. Statistics Summary
 statistics_summary() {
-    awk -F'|' '
+    local week_ago
+
+    # the date 7 days before the reference date
+    week_ago=$(date -d "$TODAY -7 days" +%F)
+
+    awk -F'|' -v today="$TODAY" -v week_ago="$week_ago" '
         NF > 0 {
             total++
 
             status[$5]++
             priority[$4]++
             category[$7]++
+
+            if ($5 == "Completed") {
+                # completed in the last 7 days (dates compare as text)
+                if ($11 > week_ago && $11 <= today) {
+                    last_week++
+                }
+                # on time: completed on or before the due date
+                if ($11 <= $6) {
+                    on_time++
+                } else {
+                    late++
+                }
+            }
         }
 
         END {
@@ -1296,6 +1361,10 @@ statistics_summary() {
             }
 
             printf "\nCompletion rate: %.2f%%\n", percent
+
+            printf "Completed in the last 7 days: %d\n", last_week
+            printf "Completed on time: %d\n", on_time
+            printf "Completed late: %d\n", late
         }
     ' "$TASKS_FILE"
 }
@@ -1329,7 +1398,7 @@ export_completed() {
     fi
 
     # the Completed tasks we want, sorted by completion date (field 11)
-    tasks=$(while IFS= read -r line; do
+    tasks=$(while IFS= read -r line || [ -n "$line" ]; do
                 status=$(echo "$line" | cut -d'|' -f5)
                 task_project=$(echo "$line" | cut -d'|' -f2)
                 if [ "$status" = "Completed" ]; then
@@ -1357,7 +1426,7 @@ export_completed() {
     echo "Exported $count task(s) to $file"
 }
 
-# 13. Activity History: last N lines, or by project/task ID  [Tamer]
+# 13. Activity History: last N lines, or by project/task ID
 activity_history() {
     local choice n id
 
@@ -1371,7 +1440,7 @@ activity_history() {
         1)
             IFS= read -r -p "Number of activities: " n || return
 
-            if [[ ! "$n" =~ ^[1-9][0-9]*$ ]]; then
+            if ! echo "$n" | grep '^[1-9][0-9]*$' > /dev/null; then
                 echo "Invalid number."
                 return
             fi
@@ -1381,8 +1450,9 @@ activity_history() {
 
         2)
             IFS= read -r -p "Project or Task ID: " id || return
+            id=$(echo "$id" | tr '[a-z]' '[A-Z]')
 
-            if [[ ! "$id" =~ ^[PT][0-9]+$ ]]; then
+            if ! echo "$id" | grep '^[PT][0-9][0-9]*$' > /dev/null; then
                 echo "Invalid ID."
                 return
             fi
@@ -1408,7 +1478,7 @@ activity_history() {
 # =========================================================
 
 # ---------------------------------------------------------
-# show_menu  [Both]
+# show_menu
 #   Prints the list of services.
 # ---------------------------------------------------------
 show_menu() {
@@ -1425,7 +1495,7 @@ show_menu() {
 }
 
 # ---------------------------------------------------------
-# run_menu  [Both]
+# run_menu
 #   Shows the alert once, then loops on the menu until 0.
 # ---------------------------------------------------------
 run_menu() {
@@ -1460,7 +1530,7 @@ run_menu() {
 # =========================================================
 
 # ---------------------------------------------------------
-# usage  [Tamer]
+# usage
 #   Prints how to use the script.
 # ---------------------------------------------------------
 usage() {
@@ -1471,7 +1541,7 @@ usage() {
 }
 
 # ---------------------------------------------------------
-# list_view VIEW  [Tamer]
+# list_view VIEW
 #   For -l: prints all / overdue / today / week / blocked.
 #   Unknown VIEW -> stderr, exit 2.
 # ---------------------------------------------------------
@@ -1529,7 +1599,7 @@ notify_mode() {
 
     now=$(date '+%Y-%m-%d %H:%M:%S')
 
-    while IFS='|' read -r id project title priority status due rest; do
+    while IFS='|' read -r id project title priority status due rest || [ -n "$id" ]; do
         if [ -n "$id" ] && [ "$status" != "Completed" ]; then
             days=$(days_between "$TODAY" "$due")
             if [ "$days" -lt 0 ]; then
@@ -1550,7 +1620,7 @@ notify_mode() {
 }
 
 # ---------------------------------------------------------
-# parse_options "$@"  [Tamer]
+# parse_options "$@"
 #   Uses getopts "hf:t:l:Rn". Rules (Section 5.1):
 #   - exactly one action (-l, -R, -n); -f and -t are modifiers
 #   - -h alone; errors -> stderr, exit 1
