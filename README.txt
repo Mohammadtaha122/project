@@ -13,11 +13,18 @@ How to run:
 
 1. Cron environment
 -------------------
-(Explain here how the cron environment differs from the terminal:
- short PATH, working directory is the home directory, no user environment.
- Explain how the script handles it: it finds the data directory relative
- to its own location using $(dirname "$(readlink -f "$0")").)
+Cron runs the script in a different environment than the terminal:
+the PATH is short and the working directory is the home directory,
+not the project folder. So a relative path like ./data would point
+to the wrong place.
 
+Our script does not depend on the working directory. It finds its
+own folder with $(dirname "$(readlink -f "$0")") and uses the data
+directory next to it. The crontab entry also uses the full path of
+the script, so cron can find it.
+
+We tested cron on Ubuntu (VirtualBox) with */2 * * * * and got the
+lines in data/notifications.log, then changed it to 0 8 * * *.
 
 2. Test cases
 -------------

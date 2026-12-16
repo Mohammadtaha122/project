@@ -1,0 +1,13 @@
+T001|P003|Final training report|High|Completed|2026-07-30|Work|-|none|2026-06-01|2026-07-28
+T002|P003|Training presentation|Medium|Completed|2026-08-05|Work|-|none|2026-06-01|2026-08-05
+T003|P001|Write literature review|High|In-Progress|2026-11-20|Study|-|none|2026-10-01|-
+T004|P002|Fix lab 6 bugs|Medium|Pending|2026-11-15|Study|-|none|2026-11-01|-
+T005|P001|Meeting with supervisor|Medium|In-Progress|2026-11-24|Meeting|-|weekly|2026-11-03|-
+T006|P002|Submit quiz answers|High|Pending|2026-11-24|Study|-|none|2026-11-10|-
+T007|P001|Update project plan|Low|Pending|2026-11-26|Work|-|none|2026-11-12|-
+T008|P002|Read chapter 7|Medium|Pending|2026-11-30|Study|-|none|2026-11-15|-
+T009|P002|Daily lab practice|Low|In-Progress|2026-11-25|Study|-|daily|2026-11-20|-
+T010|P001|Monthly progress report|High|In-Progress|2026-10-31|Work|-|monthly|2026-10-01|-
+T011|P002|Backup lab files|Low|Pending|2027-01-31|Work|-|monthly|2026-11-01|-
+T012|P001|Prepare final slides|Medium|Pending|2026-12-20|Work|-|none|2026-11-18|-
+T013|P002|Weekly lab report|High|Pending|2026-11-27|Study|-|weekly|2026-11-13|-

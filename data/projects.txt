@@ -1,0 +1,3 @@
+P001|Graduation Project|Mohammed|2026-09-01|Active
+P002|Linux Lab|Tamer|2026-09-10|Active
+P003|Summer Training|Ahmad|2026-06-01|Archived
