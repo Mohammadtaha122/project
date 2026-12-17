@@ -1,5 +1,4 @@
 #!/bin/bash
-# Task & Project Manager - ENCS3130 Linux Lab
 # Students: mohammed taha - 1240040, tamer shehadeh - 1241215
 
 # data directory is next to the script (works from cron too)
